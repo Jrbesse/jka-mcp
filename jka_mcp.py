@@ -264,6 +264,8 @@ class Game:
         if not os.path.isdir(game_dir):
             raise RuntimeError('game_dir is not set or not a folder: %r (prepare makes one)' % cfg['game_dir'])
         not_temporary(game_dir, 'game_dir')
+        # (a bare binary name resolves against PATH, not game_dir — resolve against the game folder)
+        binary = os.path.join(game_dir, cfg['server_binary'] if self.server else cfg['binary'])
         not_temporary(self.home, 'home')
         other = foreign_processes(home=self.home)
         if other:
@@ -291,10 +293,10 @@ class Game:
                     raise RuntimeError('the UDP port %d is taken (another server?); leave port out for a free one' % self.port)
             else:
                 self.port = free_port(cfg.get('server_port') or 29070)
-            args = [cfg['server_binary'], '+set', 'fs_homepath', self.home, '+set', 'dedicated', '1',
+            args = [binary, '+set', 'fs_homepath', self.home, '+set', 'dedicated', '1',
                     '+set', 'net_port', str(self.port)] + list(cfg.get('server_args') or [])
         else:
-            args = [cfg['binary'], '+set', 'fs_homepath', self.home, '+set', 'r_mode', '-1', '+set', 'r_customwidth', str(width),
+            args = [binary, '+set', 'fs_homepath', self.home, '+set', 'r_mode', '-1', '+set', 'r_customwidth', str(width),
                     '+set', 'r_customheight', str(height), '+set', 'r_fullscreen', '0']
             if cfg.get('renderer'):
                 args += ['+set', 'cl_renderer', opts.get('renderer') or cfg['renderer']]
@@ -653,6 +655,10 @@ def picture(data, crop=None, zoom=1.0):
         if crop or zoom != 1.0:
             raise RuntimeError('crop and zoom need Pillow (pip install pillow)')
         return None
+    # (our renderers print "Wrote" before the PNG is fully flushed — the file can
+    # lack the IEND chunk; the pixels are complete, so tolerate a truncated file)
+    from PIL import ImageFile
+    ImageFile.LOAD_TRUNCATED_IMAGES = True
     im = Image.open(io.BytesIO(data)).convert('RGB')
     if crop:
         x, y, w, h = [int(round(v)) for v in crop]
